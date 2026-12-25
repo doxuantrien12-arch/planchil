@@ -117,7 +117,15 @@ const cloud = (() => {
     );
   }
   const returnUrl = location.origin + location.pathname;
-  function message(error) {
+  function message(error, mode) {
+    if (mode === "signup" || mode === "forgot") {
+      if (/error sending (confirmation|recovery|reset password|password reset) (email|mail)|smtp/i.test(error.message || "")) {
+        return "Không gửi được email " + (mode === "signup" ? "xác nhận" : "đặt lại mật khẩu") +
+          ". Hãy báo chủ ứng dụng kiểm tra cấu hình gửi thư SMTP.";
+      }
+      if (error.status >= 500)
+        return "Máy chủ chưa xử lý được yêu cầu. Hãy báo chủ ứng dụng kiểm tra nhật ký xác thực và dịch vụ gửi thư.";
+    }
     const errors = {
       invalid_credentials: "Email hoặc mật khẩu chưa đúng.",
       email_not_confirmed: "Bạn cần xác nhận email trước khi đăng nhập.",
@@ -188,6 +196,9 @@ const cloud = (() => {
     form.onsubmit = async (e) => {
       e.preventDefault();
       if (form.dataset.busy) return;
+      const toggle = form.querySelector(".showPass input");
+      if (toggle) toggle.checked = false;
+      for (const field of form.querySelectorAll("#pass,#again")) field.type = "password";
       const email = form.querySelector("#mail")?.value.trim();
       const password = form.querySelector("#pass")?.value;
       if (isNew && password !== form.querySelector("#again").value) {
@@ -230,7 +241,7 @@ const cloud = (() => {
         }
         // SIGNED_IN reloads the page so account data never mixes with guest state.
       } catch (err) {
-        output.textContent = message(err);
+        output.textContent = message(err, mode);
       } finally {
         delete form.dataset.busy;
         buttons.forEach((b) => (b.disabled = false));

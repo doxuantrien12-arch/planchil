@@ -17,6 +17,8 @@ with sync_playwright() as p:
   path=r.request.url.split('?')[0].split('/')[-1]
   events.append(path)
   session=dict(user=dict(id='1',email=email),access_token="example",refresh_token="example",expires_in=3600,token_type='bearer')
+  if path=='signup' and events.count('signup')==1:
+   return r.fulfill(status=500,json={'error_code':'unexpected_failure','message':'Error sending confirmation email'},headers=headers)
   if path=='token' and 'grant_type=password' in r.request.url and r.request.post_data_json.get('password')!=password:
    return r.fulfill(status=400,json={'error_code':'invalid_credentials','message':'invalid'},headers=headers)
   body={'signup':session['user'],'recover':{},'user':session['user'],'token':session,'sprout_progress':([{'revision':1}] if r.request.method=='POST' else []),'logout':{}}[path]
@@ -33,6 +35,11 @@ with sync_playwright() as p:
  t.click('#accountForm [type=submit]')
  t.wait_for_selector('text=Hai mật khẩu chưa khớp')
  t.fill('#again',password)
+ t.check('.showPass input')
+ t.click('#accountForm [type=submit]')
+ t.wait_for_selector('text=Không gửi được email xác nhận')
+ assert not t.is_checked('.showPass input')
+ assert all(t.get_attribute(field,'type')=='password' for field in ('#pass','#again'))
  t.click('#accountForm [type=submit]')
  t.wait_for_selector('text=Kiểm tra hộp thư')
  t.fill('#pass','invalid')
