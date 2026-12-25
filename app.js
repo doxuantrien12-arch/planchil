@@ -35,7 +35,7 @@ function streak() {
   return n;
 }
 function save() {
-  localStorage.sprout = JSON.stringify(d);
+  cloud.persist();
 }
 function show(html, page = 0) {
   document.body.classList.toggle("dark", !!d.dark);
@@ -58,6 +58,7 @@ function show(html, page = 0) {
     .join("");
   score.innerHTML = "🔥 " + streak() + "　⚡ " + d.logs.length * 10 + " XP";
   main.innerHTML = html;
+  cloud.shown(page);
   lucide.createIcons();
   window.scrollTo(0, 0);
 }
@@ -208,7 +209,7 @@ function home() {
       );
     })
     .join("");
-  show(`<div class="grid"><div><article><img src="buddy.svg" alt=""><em>OXFORD 3000 • ${esc(d.level)}</em><h1>Cùng học nào!</h1><p>${n} thẻ đến hạn ở mọi cấp độ<br>${f} thẻ mới · ${esc(d.level)}</p>${btn((n + f ? "Bắt đầu học " : "Luyện thêm ") + icon("arrow-right"), n + f ? "begin([...due(),...fresh()])" : "practice()", "go")}</article>
+  show(`${cloud.badge()}<div class="grid"><div><article><img src="buddy.svg" alt=""><em>OXFORD 3000 • ${esc(d.level)}</em><h1>Cùng học nào!</h1><p>${n} thẻ đến hạn ở mọi cấp độ<br>${f} thẻ mới · ${esc(d.level)}</p>${btn((n + f ? "Bắt đầu học " : "Luyện thêm ") + icon("arrow-right"), n + f ? "begin([...due(),...fresh()])" : "practice()", "go")}</article>
  <div class="row"><h2>Chọn cấp độ</h2>${btn("Xem từ", "library(d.level)")}</div>
  ${deck}<small>Oxford 3000™ · Oxford University Press. Một từ có thể có nhiều thẻ tùy nghĩa hoặc từ loại.</small></div>
 <div><section><h2>🎯 Mục tiêu hôm nay</h2><div class="row">Số lượt học <b>${count(0)} / ${d.goal}</b></div>${bar(count(0), d.goal)}<small>${count(0) >= d.goal ? "Hoàn thành rồi!" : "Mỗi lượt học nhận 10 XP"}</small><hr><h3>📆 ${days} ngày học · Mục tiêu 365</h3>${bar(days, 365)}
@@ -645,14 +646,14 @@ function stats() {
 }
 function settings() {
   show(
-    `<div class="center"><h1>Cài đặt</h1><section><div class="wrap">${btn("🌗 Sáng / tối", "d.dark=!d.dark;save();settings()")}</div>Giới hạn từ mới trong kế hoạch<input type="number" min="1" value="${d.limit}" onchange="d.limit=Math.max(1,Math.floor(+this.value));save()">Mục tiêu lượt học mỗi ngày<input type="number" min="1" value="${d.goal}" onchange="d.goal=Math.max(1,Math.floor(+this.value));save()">Giờ nhắc khi mở ứng dụng<input type="time" value="${esc(d.time)}" onchange="d.time=this.value;save()"><hr><h2>Gemini (tùy chọn)</h2><p>Chỉ dùng khóa riêng có giới hạn, thuộc dự án chưa bật thanh toán. Khóa lưu trong tab này. Khi dùng AI, nội dung nhập sẽ gửi tới Google.</p>Model<input value="${esc(d.model || "gemini-2.5-flash")}" onchange="d.model=this.value.trim();save()">API key<input type="password" autocomplete="off" placeholder="${sessionStorage.key ? "Đã lưu trong tab" : "Chưa có khóa"}" onchange="sessionStorage.key=this.value.trim()"><hr><h2>Dữ liệu trên trình duyệt này</h2>${btn("Tải bản sao JSON", "backup()")}<p>Khôi phục từ bản sao JSON</p><input type=file accept=".json" onchange="restore(this.files[0])"></section></div>`,
+    `<div class="center"><h1>Cài đặt</h1>${cloud.panel()}<section><div class="wrap">${btn("🌗 Sáng / tối", "d.dark=!d.dark;save();settings()")}</div>Giới hạn từ mới trong kế hoạch<input type="number" min="1" value="${d.limit}" onchange="d.limit=Math.max(1,Math.floor(+this.value));save()">Mục tiêu lượt học mỗi ngày<input type="number" min="1" value="${d.goal}" onchange="d.goal=Math.max(1,Math.floor(+this.value));save()">Giờ nhắc khi mở ứng dụng<input type="time" value="${esc(d.time)}" onchange="d.time=this.value;save()"><hr><h2>Gemini (tùy chọn)</h2><p>Chỉ dùng khóa riêng có giới hạn, thuộc dự án chưa bật thanh toán. Khóa lưu trong tab này. Khi dùng AI, nội dung nhập sẽ gửi tới Google.</p>Model<input value="${esc(d.model || "gemini-2.5-flash")}" onchange="d.model=this.value.trim();save()">API key<input type="password" autocomplete="off" placeholder="${sessionStorage.key ? "Đã lưu trong tab" : "Chưa có khóa"}" onchange="sessionStorage.key=this.value.trim()"><hr><h2>Sao lưu và khôi phục</h2>${btn("Tải bản sao JSON", "backup()")}<p>Khôi phục từ bản sao JSON</p><input type=file accept=".json" onchange="restore(this.files[0])"></section></div>`,
     4,
   );
 }
-function backup() {
+function backup(data = d) {
   let a = document.createElement("a");
   a.href = URL.createObjectURL(
-    new Blob([JSON.stringify(d)], { type: "application/json" }),
+    new Blob([JSON.stringify(data)], { type: "application/json" }),
   );
   a.download = "sprout-" + day() + ".json";
   a.click();
@@ -670,7 +671,11 @@ async function restore(file) {
       ![b.limit, b.goal].every((x) => Number.isInteger(x) && x > 0)
     )
       throw Error();
-    if (confirm("Thay thế toàn bộ dữ liệu hiện tại bằng bản sao này?")) {
+    if (
+      confirm(
+        "Thay thế tiến độ hiện tại bằng bản sao này? Nếu đã đăng nhập, thay đổi cũng áp dụng cho các thiết bị khác.",
+      )
+    ) {
       d = b;
       loadCourse();
       save();
@@ -682,6 +687,7 @@ async function restore(file) {
 }
 setInterval(() => {
   if (
+    cloud.canSave() &&
     d.time &&
     new Date().toTimeString().slice(0, 5) === d.time &&
     d.reminded !== day()
@@ -691,7 +697,6 @@ setInterval(() => {
     alert("Đến giờ học cùng Sprout! " + due().length + " thẻ đang chờ ôn.");
   }
 }, 15000);
-loadCourse();
-home();
+cloud.start();
 if ("serviceWorker" in navigator && location.protocol !== "file:")
   navigator.serviceWorker.register("./sw.js");

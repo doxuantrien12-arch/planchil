@@ -330,3 +330,4 @@ hr {
 article {
   overflow-wrap: anywhere;
 }
+.account{margin:0 0 16px auto;color:var(--sub);font-size:14px}.sync-label,section h2{overflow-wrap:anywhere}
