@@ -1,7 +1,7 @@
 const main = document.querySelector("main"),
   engine = FSRS.fsrs({ request_retention: 0.9 });
 let d = JSON.parse(localStorage.sprout || "null") || {
-    cards: seed,
+    cards: [],
     logs: [],
     limit: 5,
     goal: 10,
@@ -119,43 +119,102 @@ function awards() {
     .map(([e, s, a]) => "<p>" + e + " " + s + " " + (a ? "✅" : "🔒") + "</p>")
     .join("");
 }
-function fresh() {
-  let n =
-    d.limit - d.logs.filter((l) => l.day === day() && l.first && !l.g).length;
-  let a = [];
-  for (let i of unit(current())) {
-    let c = d.cards[i];
-    if (c.state) continue;
-    if (!c.grammar && n-- <= 0) break;
-    if (a.length >= d.limit + 2) break;
-    a.push(i);
+
+function loadCourse() {
+  if (!d.oxfordVersion) {
+    const previous = d.cards;
+    d.cards = oxford.map(
+      ([topic, word, type, meaning, ipa, definition, image]) => ({
+        topic,
+        word,
+        type,
+        meaning,
+        ipa,
+        definition,
+        image,
+      }),
+    );
+    previous.forEach((c, i) => {
+      if (c.grammar) return;
+      const old = originalCards[i];
+      if (
+        old &&
+        old[0] === c.word &&
+        old[1] === c.topic &&
+        old[2] === c.meaning &&
+        !c.note
+      ) {
+        const match = d.cards.find((x) => x.word === c.word);
+        if (match && i < 20) {
+          Object.assign(match, {
+            state: c.state,
+            star: c.star,
+            error: c.error,
+            example: c.example,
+            translation: c.translation,
+            phrase: c.phrase,
+            family: c.family,
+          });
+          return;
+        }
+        if (!c.state && !c.star && !c.error) return;
+      }
+      d.cards.push(c);
+    });
+    d.oxfordVersion = 1;
   }
-  return a;
+  if (!groups().includes(d.level)) d.level = "A1";
+}
+const active = () => ids().filter((i) => d.cards[i].topic === d.level);
+function fresh() {
+  const n =
+    d.limit - d.logs.filter((l) => l.day === day() && l.first && !l.g).length;
+  return active()
+    .filter((i) => !d.cards[i].state)
+    .slice(0, Math.max(n, 0));
+}
+function pick(k) {
+  d.level = groups()[k];
+  save();
+  home();
 }
 function home() {
-  let list = fresh(),
-    n = due().length;
-  show(`<div class="grid"><div><article><img src="buddy.svg" alt=""><em>IELTS 6.0 • 12 THÁNG</em><h1>Cùng học nào!</h1><p>Hôm nay có <b>${n} thẻ cần ôn</b> và ${list.length} thẻ mới trong kế hoạch.</p>${btn("Bắt đầu học " + icon("arrow-right"), n+list.length?"begin([...due(),...fresh()])":"begin(unit(current()))", "go")}</article>
-${plan()}
-<div class="row"><h2>Hành trình của bạn</h2><small>${ids().filter((i) => d.cards[i].state).length}/${d.cards.length} thẻ đã học</small></div>
-${groups()
-  .map((s, k) => {
-    if(syllabus.includes(s)&&s!==syllabus[current()-1])return "";
-    let a = group(k);
-    return tile(
-      ["👋", "⏰", "🎒", "🌎"][k] || "📌",
-      s,
-      a.filter((i) => d.cards[i].state).length +
-        "/" +
-        a.length +
-        " thẻ • " +
-        a.filter((i) => d.cards[i].grammar).length +
-        " ngữ pháp",
-      "begin(group(" + k + "))",
-    );
-  })
-  .join("")}</div>
-<div><section><h2>🎯 Mục tiêu hôm nay</h2><div class="row">Số lượt học <b>${count(0)} / ${d.goal}</b></div>${bar(count(0), d.goal)}<small>${count(0) >= d.goal ? "Hoàn thành rồi!" : "Mỗi lượt học nhận 10 XP"}</small><hr><h2>🔥 ${streak()} ngày liên tiếp</h2>${week()}<small>7 ngày gần nhất</small></section><section><h2>🏅 Huy hiệu</h2>${awards()}</section></div></div>`);
+  const n = due().length,
+    f = fresh().length;
+  const days = new Set(d.logs.map((l) => l.day)).size;
+  const iconList = ["🌱", "🌿", "🌳", "🏔️"];
+  const deck = groups()
+    .map((s, k) => {
+      const a = group(k),
+        done = a.filter((i) => d.cards[i].state).length;
+      return btn(
+        '<div class="badge">' +
+          (iconList[k] || "📌") +
+          "</div><span>" +
+          esc(s) +
+          " · " +
+          (["Mới bắt đầu", "Cơ bản", "Trung cấp", "Trên trung cấp"][k] ||
+            "Cá nhân") +
+          "<small>" +
+          done +
+          " / " +
+          a.length +
+          " thẻ đã học</small>" +
+          bar(done, a.length) +
+          "</span>" +
+          icon(s === d.level ? "check-circle" : "chevron-right"),
+        "pick(" + k + ")",
+        "tile " + (s === d.level ? "active" : ""),
+      );
+    })
+    .join("");
+  show(`<div class="grid"><div><article><img src="buddy.svg" alt=""><em>OXFORD 3000 • ${esc(d.level)}</em><h1>Cùng học nào!</h1><p>${n} thẻ đến hạn ở mọi cấp độ<br>${f} thẻ mới · ${esc(d.level)}</p>${btn((n + f ? "Bắt đầu học " : "Luyện thêm ") + icon("arrow-right"), n + f ? "begin([...due(),...fresh()])" : "practice()", "go")}</article>
+ <div class="row"><h2>Chọn cấp độ</h2>${btn("Xem từ", "library(d.level)")}</div>
+ ${deck}<small>Oxford 3000™ · Oxford University Press. Một từ có thể có nhiều thẻ tùy nghĩa hoặc từ loại.</small></div>
+<div><section><h2>🎯 Mục tiêu hôm nay</h2><div class="row">Số lượt học <b>${count(0)} / ${d.goal}</b></div>${bar(count(0), d.goal)}<small>${count(0) >= d.goal ? "Hoàn thành rồi!" : "Mỗi lượt học nhận 10 XP"}</small><hr><h3>📆 ${days} ngày học · Mục tiêu 365</h3>${bar(days, 365)}
+ <small>Thời gian hôm nay</small><div class="wrap">${[15, 30, 60].map((m) => btn(m + "′", "d.minutes=" + m + ";save();home()", (d.minutes || 30) === m ? "active" : "")).join("")}</div>
+ <small>${{ 15: "5′ ôn • 5′ học từ • 5′ nghe", 30: "10′ ôn • 10′ học từ • 10′ gõ từ", 60: "20′ ôn • 20′ học từ • 20′ luyện tập" }[d.minutes] || "10′ ôn • 10′ học từ • 10′ gõ từ"}</small>
+ <hr><h2>🔥 ${streak()} ngày liên tiếp</h2>${week()}<small>7 ngày gần nhất</small></section><section><h2>🏅 Huy hiệu</h2>${awards()}</section></div></div>`);
 }
 const modes = [
   "Kết hợp",
@@ -163,12 +222,7 @@ const modes = [
   "Gõ từ tiếng Anh",
   "Trắc nghiệm",
   "Nghe và viết",
-  "Điền từ",
-  "Sắp xếp câu",
-  "Dịch Việt → Anh",
-  "Sửa lỗi sai",
   "Đặt câu với Gemini",
-  "Chia động từ",
 ];
 function practice() {
   show(
@@ -186,12 +240,12 @@ function practice() {
         )
         .join("") +
       "</select><p>Luyện thêm cũng cập nhật lịch FSRS. Có thể vượt giới hạn thẻ mới.</p>" +
-      ["Tất cả", "Từ vựng", "Ngữ pháp", "Yêu thích", "Sổ lỗi sai", "Đến hạn"]
+      ["Học theo cấp độ · " + d.level, "Yêu thích", "Sổ lỗi sai", "Đến hạn"]
         .map((s, i) =>
           tile(
-            ["🎲", "📗", "📝", "❤️", "📕", "📅"][i],
+            ["📗", "❤️", "📕", "📅"][i],
             s,
-            "",
+            i === 0 ? "Tối đa 15 thẻ ngẫu nhiên" : "",
             "train(" + i + ")",
           ),
         )
@@ -202,15 +256,15 @@ function practice() {
 }
 function train(k) {
   begin(
-    k === 5
+    k === 3
       ? due()
       : shuffle(
-          ids().filter((i) => {
-            let c = d.cards[i];
-            if (mode === 8 && !c.grammar) return false;
-            return [true, !c.grammar, c.grammar, c.star, c.error][k];
-          }),
-        ),
+          k === 0
+            ? active()
+            : ids().filter((i) =>
+                k === 1 ? d.cards[i].star : d.cards[i].error,
+              ),
+        ).slice(0, 15),
     mode,
   );
 }
@@ -222,9 +276,7 @@ function shuffle(a) {
   return a;
 }
 function begin(a, m = 0) {
-  queue = a.filter(
-    (i) => m !== 10 || d.cards[i].grammar || d.cards[i].type === "verb",
-  );
+  queue = a;
   mode = m;
   if (!queue.length)
     return show(
@@ -252,52 +304,29 @@ const norm = (x) =>
 function question() {
   idx = queue[0];
   let c = d.cards[idx],
-    w = c.word,
-    e = c.example || "",
-    pos = e.includes(w)?e.indexOf(w):e.toLowerCase().indexOf(w.toLowerCase());
-  task = mode || (!c.state ? 1 : 1 + Math.floor(Math.random() * 8));
-  if (task === 8 && !c.grammar) task = 5;
-  if (
-    ([5, 8, 10].includes(task) && pos < 0) ||
-    ([6, 7].includes(task) && (!e || !c.translation))
-  )
-    task = 2;
-
-  if (task === 8 && !["am", "are", "reads", "protect"].includes(w)) task = 5;
-  expected = [6, 7, 8].includes(task) ? e : w;
-  let prompt = [
-    null,
-    c.grammar ? c.type || w : w,
-    c.meaning,
-    w,
-    "Nghe và gõ lại",
-    e.slice(0, pos) + "____" + e.slice(pos + w.length),
-    shuffle(e.split(" ")).join(" / "),
-    c.translation,
-    e.slice(0, pos) +
-      (c.grammar
-        ? { am: "is", reads: "read", are: "is", protect: "protects" }[w] ||
-          w + "s"
-        : w + "s") +
-      e.slice(pos + w.length),
-    w,
-    e.slice(0, pos) +
-      "____ (" +
-      (c.family === "be" ? "be" : w === "reads" ? "read" : w) +
-      ")" +
-      e.slice(pos + w.length),
-  ][task];
-  let opts = shuffle([
-    ...new Set(d.cards.map((x) => x.meaning).filter((x) => x !== c.meaning)),
-  ]).slice(0, 3);
+    w = c.word;
+  task = mode || (!c.state ? 1 : 1 + Math.floor(Math.random() * 4));
+  expected = w;
+  const prompt = [null, w, c.meaning, w, "Nghe và gõ lại", w][task];
+  let opts =
+    task === 3
+      ? shuffle([
+          ...new Set(
+            d.cards
+              .filter((x) => x.word !== c.word)
+              .map((x) => x.meaning)
+              .filter((x) => x !== c.meaning),
+          ),
+        ]).slice(0, 3)
+      : [];
   opts = shuffle([...opts, c.meaning]);
   if (task === 3) expected = c.meaning;
   answered = false;
   grade = 0;
   start = Date.now();
-  show(`<section class="center study"><div class="row">${btn(icon("x"), "home()")}<b>${modes[task]} • Còn ${queue.length}</b>${btn(c.star ? "❤️" : "♡", "favorite(this)")}</div><p>${esc(c.topic)} · ${c.grammar ? "Ngữ pháp" : "Từ vựng"}</p><h1>${esc(prompt)}</h1>
+  show(`<section class="center study"><div class="row">${btn(icon("x"), "home()")}<b>${modes[task]} • Còn ${queue.length}</b>${btn(c.star ? "❤️" : "♡", "favorite(this)")}</div><p>${esc(c.topic)} · ${esc(c.type)} ${task === 4 ? "" : esc(c.definition?.startsWith("(") ? c.definition : "")}</p><h1>${esc(prompt)}</h1>
 ${[1, 3, 4].includes(task) ? '<div class="wrap">' + audioButtons() + "</div>" : ""}
-<div id="response">${task === 1 ? btn("Xem đáp án", "reveal()", "go center") : task === 3 ? opts.map((o) => btn(esc(o), "reveal(this.textContent)", "tile")).join("") : '<form onsubmit="event.preventDefault();check()"><input autocomplete="off" id="answer" placeholder="' + (task === 9 ? "Viết một câu với từ trên" : "Nhập đáp án") + '"><div class="wrap">' + btn("Kiểm tra", "", "go") + "</div></form>"}<div class="wrap">${btn("Chưa nhớ", "reveal('')")}</div></div></section>`);
+<div id="response">${task === 1 ? btn("Xem đáp án", "reveal()", "go center") : task === 3 ? opts.map((o) => btn(esc(o), "reveal(this.textContent)", "tile")).join("") : '<form onsubmit="event.preventDefault();check()"><input autocomplete="off" id="answer" placeholder="' + (task === 5 ? "Viết một câu với từ trên" : "Nhập đáp án") + '"><div class="wrap">' + btn("Kiểm tra", "", "go") + "</div></form>"}<div class="wrap">${btn("Chưa nhớ", "reveal('')")}</div></div></section>`);
 }
 function favorite(el) {
   let c = d.cards[idx];
@@ -307,7 +336,7 @@ function favorite(el) {
 }
 async function check() {
   let v = answer.value;
-  if (task !== 9) return reveal(v);
+  if (task !== 5) return reveal(v);
   let node = response;
   let r = await ai(
     "Sửa câu, nhận xét bằng tiếng Việt và đánh giá việc dùng từ " +
@@ -319,7 +348,7 @@ async function check() {
 }
 function info(c) {
   return (
-    `<h2>${esc(c.image)} ${esc(c.word)} · ${esc(c.meaning)}</h2><p>${esc(c.ipa ? "/" + c.ipa + "/" : "")} ${esc(c.type)}</p>${esc(c.definition)}<h3>${esc(c.example)}</h3><p>${esc(c.translation)}</p>` +
+    `<div class="picture">${esc(c.image)}</div><h2> ${esc(c.word)} · ${esc(c.meaning)}</h2><p>${esc(c.ipa ? "/" + c.ipa + "/" : "")} ${esc(c.type)}</p>${esc(c.definition)}<h3>${esc(c.example)}</h3><p>${esc(c.translation)}</p>` +
     ["phrase", "synonym", "antonym", "family", "note"]
       .map((k, i) =>
         c[k]
@@ -336,7 +365,9 @@ function info(c) {
 function reveal(v, r) {
   if (answered) return;
   answered = true;
-  let ok = r ? r.ok : norm(v) === norm(expected);
+  let ok = r
+    ? r.ok
+    : norm(v).replaceAll("’", "'") === norm(expected).replaceAll("’", "'");
   grade = v === undefined ? 0 : !ok ? 1 : Date.now() - start > 15000 ? 2 : 3;
   response.innerHTML =
     (grade
@@ -369,7 +400,7 @@ function rate(g) {
     g
   ].card;
   c.error = g === 1;
-  d.logs.push({ day: day(), first, g: c.grammar, rating: g, idx });
+  d.logs.push({ day: day(), first, rating: g, idx });
   save();
   queue.shift();
   if (queue.length) question();
@@ -387,7 +418,7 @@ const fields = {
   meaning: "Nghĩa",
   topic: "Chủ đề",
   ipa: "IPA",
-  type: "Từ loại / công thức",
+  type: "Từ loại",
   definition: "Định nghĩa / giải thích",
   example: "Ví dụ",
   translation: "Dịch ví dụ",
@@ -398,7 +429,7 @@ const fields = {
   image: "Emoji minh họa",
   note: "Ghi chú",
 };
-function library() {
+function library(filter = "") {
   show(
     '<div class="center"><div class="row"><h1>Thư viện</h1>' +
       btn("+ Thêm thẻ", "edit()", "go") +
@@ -406,16 +437,54 @@ function library() {
       btn("Xuất Excel mẫu và bộ thẻ", "sheet()") +
       '</div><input type=file accept=".xlsx,.csv" onchange="readSheet(this.files[0])"><textarea id="passage" placeholder="Dán đoạn tiếng Anh để gửi Gemini"></textarea>' +
       btn("Trích xuất bằng Gemini", "extract()") +
-      '</details><input oninput="renderList(this.value)" placeholder="Tìm từ, nghĩa hoặc chủ đề"><div id="cards"></div></section></div>',
+      `</details><select id="filterLevel" onchange="renderList()"><option value="">Tất cả cấp độ</option>${groups()
+        .map(
+          (x) =>
+            "<option " +
+            (filter === x ? "selected" : "") +
+            ">" +
+            esc(x) +
+            "</option>",
+        )
+        .join(
+          "",
+        )}</select><input id="lookup" oninput="renderList()" placeholder="Tìm từ hoặc nghĩa"><div id="cards"></div></section></div>`,
     1,
   );
-  renderList("");
+  renderList();
 }
-function renderList(q) {
-  cards.innerHTML = d.cards
-    .map((c, i) =>
-      norm([c.word, c.meaning, c.topic].join(" ")).includes(norm(q))
-        ? "<details><summary>" +
+function renderList(page = 0) {
+  const q = norm(lookup.value),
+    level = filterLevel.value;
+  const matches = ids().filter((i) => {
+    let c = d.cards[i];
+    return (
+      (!level || c.topic === level) &&
+      norm([c.word, c.meaning, c.topic].join(" ")).includes(q)
+    );
+  });
+  const nav =
+    '<div class="wrap">' +
+    (page ? btn("←", "renderList(" + (page - 1) + ")") : "") +
+    "<small>" +
+    matches.length +
+    " thẻ · Trang " +
+    (page + 1) +
+    "</small>" +
+    (matches.length > (page + 1) * 40
+      ? btn("→", "renderList(" + (page + 1) + ")")
+      : "") +
+    "</div>";
+  cards.innerHTML =
+    nav +
+    matches
+      .slice(page * 40, page * 40 + 40)
+      .map((i) => {
+        const c = d.cards[i];
+        return (
+          "<details><summary><em>" +
+          esc(c.topic) +
+          "</em> " +
           esc(c.image) +
           " " +
           esc(c.word) +
@@ -430,16 +499,15 @@ function renderList(q) {
           btn("Sửa", "edit(" + i + ")") +
           btn("Học", "begin([" + i + "])") +
           "</div></details>"
-        : "",
-    )
-    .join("");
+        );
+      })
+      .join("") +
+    nav;
 }
 function edit(i = -1) {
   let c = d.cards[i] || {};
   show(
-    '<section class="center"><h2>Thông tin thẻ</h2><form id="editor"><select name="grammar"><option>Từ vựng</option><option ' +
-      (c.grammar ? "selected" : "") +
-      ">Ngữ pháp</option></select>" +
+    '<section class="center"><h2>Thông tin thẻ</h2><form id="editor">' +
       Object.keys(fields)
         .map(
           (k) =>
@@ -466,7 +534,7 @@ function edit(i = -1) {
   };
 }
 function clean(a) {
-  let b = { grammar: ["true", "1", "ngữ pháp"].includes(norm(a.grammar)) };
+  let b = {};
   for (let k in fields) b[k] = String(a[k] ?? "").trim();
   b.topic ||= "Cá nhân";
   return b;
@@ -603,7 +671,8 @@ async function restore(file) {
     )
       throw Error();
     if (confirm("Thay thế toàn bộ dữ liệu hiện tại bằng bản sao này?")) {
-      d = b;loadCourse();
+      d = b;
+      loadCourse();
       save();
       home();
     }
@@ -622,6 +691,7 @@ setInterval(() => {
     alert("Đến giờ học cùng Sprout! " + due().length + " thẻ đang chờ ôn.");
   }
 }, 15000);
-loadCourse();home();
+loadCourse();
+home();
 if ("serviceWorker" in navigator && location.protocol !== "file:")
   navigator.serviceWorker.register("./sw.js");
