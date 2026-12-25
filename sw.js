@@ -1,5 +1,5 @@
 const prefix = "sprout-" + self.registration.scope + "-",
-  key = prefix + "4";
+  key = prefix + "5";
 self.oninstall = (e) =>
   e.waitUntil(
     caches

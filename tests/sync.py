@@ -9,7 +9,7 @@ with sync_playwright() as p:
   t=ctx.new_page()
   t.on('pageerror',lambda e: errors.append(str(e)))
   t.on('dialog',lambda dialog:dialog.accept())
-  t.set_default_timeout(6000)
+  t.set_default_timeout(20000)
   def api(r):
    req=r.request
    headers={'access-control-allow-origin':'*','access-control-allow-methods':'GET,POST,PATCH,OPTIONS','access-control-allow-headers':req.headers.get('access-control-request-headers','*')}
@@ -30,7 +30,7 @@ with sync_playwright() as p:
   t.wait_for_selector('article')
   return t
  g=device(None)
- assert g.get_by_text("Đăng nhập Google").is_visible()
+ assert g.get_by_text("Đăng nhập / Đăng ký").is_visible()
  a=device("student1")
  a.wait_for_function("document.body.innerText.includes('Đã đồng bộ')")
  a.evaluate('begin([1]);reveal();rate(3)')

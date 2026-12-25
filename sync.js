@@ -7,7 +7,7 @@ const cloud = (() => {
           auth: {
             flowType: "pkce",
             storageKey: "sprout-ielts-auth",
-            detectSessionInUrl: true,
+            detectSessionInUrl: false,
           },
         })
       : null;
@@ -98,11 +98,11 @@ const cloud = (() => {
   }
   function panel() {
     if (!client)
-      return "<section><h2>Tiến độ trên thiết bị</h2><p>Đăng nhập Google chưa được kích hoạt. Hãy tải bản sao JSON để chuyển tiến độ sang thiết bị khác.</p></section>";
+      return "<section><h2>Tiến độ trên thiết bị</h2><p>Đăng nhập chưa được kích hoạt. Hãy tải bản sao JSON để chuyển tiến độ sang thiết bị khác.</p></section>";
     if (!user)
       return (
         "<section><h2>Đồng bộ tiến độ</h2><p>Đăng nhập cùng một tài khoản trên điện thoại và máy tính. Dữ liệu khách trên trình duyệt được giữ riêng.</p>" +
-        btn("Đăng nhập bằng Google", "cloud.login()", "go") +
+        btn("Đăng nhập bằng email", "cloud.login()", "go") +
         "</section>"
       );
     return (
@@ -116,28 +116,126 @@ const cloud = (() => {
       "</div></section>"
     );
   }
-  async function login() {
-    try {
-      const res = await fetch(url + "/auth/v1/settings", {
-        headers: { apikey: publishableKey },
-        cache: "no-store",
-      });
-      if (!res.ok) throw Error("settings");
-      if (!(await res.json()).external?.google)
-        return alert(
-          "Chủ ứng dụng chưa kích hoạt Google trong Supabase. Tiến độ khách vẫn được lưu trên máy.",
-        );
-    } catch {
-      return alert("Chưa kết nối được Supabase. Hãy kiểm tra mạng và thử lại.");
-    }
-    const { error } = await client.auth.signInWithOAuth({
-      provider: "google",
-      options: {
-        redirectTo: location.origin + location.pathname,
-        queryParams: { prompt: "select_account" },
-      },
-    });
-    if (error) alert("Không mở được đăng nhập Google. Hãy kiểm tra kết nối.");
+  const returnUrl = location.origin + location.pathname;
+  function message(error) {
+    const errors = {
+      invalid_credentials: "Email hoặc mật khẩu chưa đúng.",
+      email_not_confirmed: "Bạn cần xác nhận email trước khi đăng nhập.",
+      user_already_exists:
+        "Email đã đăng ký. Hãy đăng nhập hoặc đặt lại mật khẩu.",
+      weak_password: "Hãy chọn mật khẩu mạnh hơn, ít nhất 8 ký tự.",
+      same_password: "Hãy chọn mật khẩu khác mật khẩu hiện tại.",
+      email_address_invalid:
+        "Email không hợp lệ hoặc chưa được dịch vụ gửi thư cho phép.",
+      email_address_not_authorized:
+        "Dịch vụ gửi thư hiện chỉ hỗ trợ thành viên dự án. Chủ ứng dụng cần cấu hình SMTP để gửi cho bạn bè.",
+      over_email_send_rate_limit: "Đã chạm hạn mức gửi thư. Hãy thử lại sau.",
+      signup_disabled: "Dự án chưa cho phép đăng ký.",
+      otp_expired: "Liên kết đã hết hạn. Hãy yêu cầu thư mới.",
+    };
+    return (
+      errors[error.code] ||
+      (error.status === 429
+        ? "Quá nhiều yêu cầu. Vui lòng thử lại sau."
+        : "Chưa hoàn tất. Kiểm tra kết nối hoặc thử lại sau.")
+    );
+  }
+  function login(mode = "signin", address = "", notice = "") {
+    const updating = mode === "update",
+      signup = mode === "signup",
+      forgot = mode === "forgot";
+    const title = {
+      signin: "Đăng nhập",
+      signup: "Tạo tài khoản",
+      forgot: "Đặt lại mật khẩu",
+      update: "Lưu mật khẩu mới",
+    }[mode];
+    const isNew = updating || signup;
+    const link = (text, action) =>
+      '<button type="button" class="authLink" onclick="' +
+      action +
+      '">' +
+      text +
+      "</button>";
+    const switchTo = (text, name) =>
+      link(
+        text,
+        "cloud.login('" + name + "',document.getElementById('mail').value)",
+      );
+    const html = `<section class="authBox">
+      <img src="buddy.svg" width="116" height="91" alt="">
+      <h1>${title}</h1>
+      <p>${forgot ? "Mở liên kết trong thư trên cùng trình duyệt vừa yêu cầu." : updating ? "Chọn mật khẩu mới cho tài khoản Sprout." : signup ? "Dùng địa chỉ email bạn có thể mở trên thiết bị này." : "Học tiếp trên điện thoại và máy tính với cùng một tài khoản."}</p>
+      <form id="accountForm">
+        ${updating ? "" : '<label>Email<input id="mail" type="email" required autocomplete="username" placeholder="ban@example.com"></label>'}
+        ${
+          forgot
+            ? ""
+            : `<label>${updating ? "Mật khẩu mới" : "Mật khẩu"}<input type="password" id="pass" required autocomplete="${isNew ? "new-password" : "current-password"}" ${isNew ? 'minlength="8" placeholder="Ít nhất 8 ký tự"' : ""}></label>
+          ${isNew ? '<label>Nhập lại mật khẩu<input id="again" required type="password" autocomplete="new-password"></label>' : ""}
+          <label class="showPass"><input type="checkbox" onchange="for(const field of this.form.querySelectorAll('#pass,#again'))field.type=this.checked?'text':'password'"> Hiện mật khẩu</label>`
+        }
+        <p role="status" id="authStatus" aria-live="polite">${esc(notice)}</p>
+        <button type="submit" class="go">${forgot ? "Gửi liên kết đặt lại" : title}</button>
+        ${updating ? link("Bỏ qua và đăng xuất", "cloud.logout()") : mode === "signin" ? switchTo("Quên mật khẩu?", "forgot") + switchTo("Chưa có tài khoản? Đăng ký", "signup") : switchTo("Quay lại đăng nhập", "signin")}
+        ${updating ? "" : link("Tiếp tục với tư cách khách", "home()")}
+      </form></section>`;
+    if (updating) main.innerHTML = html;
+    else show(html, -1);
+    const form = document.getElementById("accountForm");
+    const output = form.querySelector("#authStatus");
+    if (!updating) form.querySelector("#mail").value = address;
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      if (form.dataset.busy) return;
+      const email = form.querySelector("#mail")?.value.trim();
+      const password = form.querySelector("#pass")?.value;
+      if (isNew && password !== form.querySelector("#again").value) {
+        output.textContent = "Hai mật khẩu chưa khớp.";
+        return;
+      }
+      form.dataset.busy = "1";
+      const buttons = form.querySelectorAll("button");
+      buttons.forEach((b) => (b.disabled = true));
+      output.textContent = "Đang kết nối…";
+      try {
+        const { data, error } = await (updating
+          ? client.auth.updateUser({ password })
+          : forgot
+            ? client.auth.resetPasswordForEmail(email, {
+                redirectTo: returnUrl,
+              })
+            : signup
+              ? client.auth.signUp({
+                  email,
+                  password,
+                  options: { emailRedirectTo: returnUrl },
+                })
+              : client.auth.signInWithPassword({ email, password }));
+        if (error) throw error;
+        if (updating) {
+          alert("Đã lưu mật khẩu mới.");
+          location.reload();
+          return;
+        }
+        if (!form.isConnected) return;
+        if (forgot || (signup && !data.session)) {
+          login(
+            "signin",
+            email,
+            forgot
+              ? "Nếu email đã đăng ký, hãy kiểm tra hộp thư và thư rác để đặt lại mật khẩu."
+              : "Kiểm tra hộp thư và thư rác. Nếu nhận được thư xác nhận, mở liên kết trên chính trình duyệt này rồi đăng nhập.",
+          );
+        }
+        // SIGNED_IN reloads the page so account data never mixes with guest state.
+      } catch (err) {
+        output.textContent = message(err);
+      } finally {
+        delete form.dataset.busy;
+        buttons.forEach((b) => (b.disabled = false));
+      }
+    };
   }
   function persist() {
     if (!user) {
@@ -321,6 +419,22 @@ const cloud = (() => {
     }
     main.textContent = "Đang tải tiến độ…";
     try {
+      const params = new URLSearchParams(location.search);
+      const code = params.get("code");
+      if (code || params.has("error") || location.hash.startsWith("#error=")) {
+        history.replaceState(null, "", location.pathname);
+        const result = code
+          ? await client.auth.exchangeCodeForSession(code)
+          : null;
+        if (!result?.data?.session) {
+          alert(
+            "Liên kết không còn hợp lệ hoặc đã được mở ở trình duyệt khác. Hãy thử đăng nhập hoặc yêu cầu đặt lại mật khẩu.",
+          );
+        } else if (result.data.redirectType === "recovery") {
+          login("update");
+          return;
+        }
+      }
       const { data, error } = await client.auth.getSession();
       if (error) throw error;
       user = data.session?.user || null;
@@ -406,7 +520,7 @@ const cloud = (() => {
         : btn(
             user
               ? '<span class="sync-label">' + esc(status) + "</span>"
-              : "Đăng nhập Google",
+              : "Đăng nhập / Đăng ký",
             user ? "settings()" : "cloud.login()",
             "account",
           ),

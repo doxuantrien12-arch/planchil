@@ -330,4 +330,59 @@ hr {
 article {
   overflow-wrap: anywhere;
 }
-.account{margin:0 0 16px auto;color:var(--sub);font-size:14px}.sync-label,section h2{overflow-wrap:anywhere}
+.account {
+  margin: 0 0 16px auto;
+  color: var(--sub);
+  font-size: 14px;
+}
+.sync-label,
+section h2 {
+  overflow-wrap: anywhere;
+}
+.authBox {
+  max-width: 455px;
+  margin: auto;
+}
+.authBox > img {
+  display: block;
+  margin: auto;
+}
+.authBox h1,
+.authBox > p {
+  text-align: center;
+}
+.authBox .showPass {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.showPass input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+}
+.authBox button {
+  width: 100%;
+}
+.authBox .go {
+  margin: 12px 0;
+}
+.authLink {
+  box-shadow: none;
+  border: 0;
+  color: var(--sub);
+  padding: 9px;
+}
+.authLink:hover {
+  background: var(--soft);
+}
+.authBox button:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+#authStatus:not(:empty) {
+  background: var(--soft);
+  padding: 12px;
+  border-radius: 14px;
+  color: var(--ink);
+}
