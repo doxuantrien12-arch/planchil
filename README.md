@@ -14,7 +14,7 @@ Trang tĩnh chạy trực tiếp trên GitHub Pages. Khi thay tài nguyên, tăn
 
 ## Đồng bộ Supabase
 
-- Dùng cùng tài khoản email trên các thiết bị. Đăng nhập lần đầu trên máy có tiến độ cần giữ, chọn sao chép dữ liệu khách và chờ “Đã đồng bộ” trước khi mở máy thứ hai. Bản khách vẫn nằm trên trình duyệt ban đầu. Nếu dùng máy chung, hãy lưu ý bản khách vẫn có thể xem được sau khi đăng xuất.
+- Dùng cùng tài khoản email trên các thiết bị. Lần đầu đăng nhập tự đồng bộ. Nếu muốn mang tiến độ khách vào tài khoản mới, tích ô sao chép khi đăng nhập trên máy đó và chờ “Đã đồng bộ” trước khi mở máy thứ hai. Bản khách vẫn nằm trên trình duyệt ban đầu. Nếu dùng máy chung, hãy lưu ý bản khách vẫn có thể xem được sau khi đăng xuất.
 - Ứng dụng lưu lịch sử học, thay đổi thẻ, từ tự thêm, mục tiêu và thiết lập trên Supabase. Khóa Gemini không gửi lên Supabase. Sau khi sửa, đợi trạng thái “Đã đồng bộ”. Trở lại màn hình Học tập hoặc chọn Cài đặt → Đồng bộ ngay để kiểm tra thay đổi từ thiết bị khác. Nếu có xung đột, tải cả hai bản trước khi chọn. Không tự gộp hai lịch FSRS.
 - Trên máy dùng chung hãy đăng xuất trong Cài đặt. Không xóa dữ liệu trang lúc còn thay đổi chờ đồng bộ. Mất mạng khi khởi động có thể ngăn tải tài khoản.
 - Cấu hình dự án qua config.js, chỉ dùng URL và publishable key. Bảng và quyền truy cập nằm trong supabase/schema.sql. Thư viện @supabase/supabase-js 2.121.0 bản UMD. Đăng nhập bằng email và mật khẩu. Liên kết xác nhận và khôi phục dùng PKCE. Xem [thiết lập email](EMAIL.md).

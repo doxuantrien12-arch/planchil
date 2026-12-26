@@ -1,5 +1,5 @@
 const prefix = "sprout-" + self.registration.scope + "-",
-  key = prefix + "6";
+  key = prefix + "7";
 self.oninstall = (e) =>
   e.waitUntil(
     caches
@@ -16,6 +16,8 @@ self.oninstall = (e) =>
             "config.js",
             "supabase.min.js",
             "words.js",
+            "examples.js",
+            "credits.txt",
             "legacy.js",
             "fs.js",
             "icons.js",

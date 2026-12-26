@@ -347,9 +347,21 @@ async function check() {
   );
   if (r && node.isConnected) reveal(v, r);
 }
-function info(c) {
+function usage(c, i) {
+  if (c.example || c.translation)
+    return `<h3>${esc(c.example)}</h3><p>${esc(c.translation)}</p>`;
+  if (typeof examples === "undefined" || oxford[i]?.[1] !== c.word || !examples[i]) return "";
+  const [sentence, translation] = examples[i];
+  const at = sentence.toLowerCase().search(new RegExp("\\b" + c.word.toLowerCase() + "\\b"));
+  const end = at + c.word.length;
+  const line = at < 0 ? esc(sentence) :
+    esc(sentence.slice(0, at)) + "<mark>" + esc(sentence.slice(at, end)) +
+    "</mark>" + esc(sentence.slice(end));
+  return `<div class="usage"><small>Ví dụ</small><div lang="en"><strong>${line}</strong></div>${translation ? "<div>" + esc(translation) + "</div>" : ""}</div>`;
+}
+function info(c, i) {
   return (
-    `<div class="picture">${esc(c.image)}</div><h2> ${esc(c.word)} · ${esc(c.meaning)}</h2><p>${esc(c.ipa ? "/" + c.ipa + "/" : "")} ${esc(c.type)}</p>${esc(c.definition)}<h3>${esc(c.example)}</h3><p>${esc(c.translation)}</p>` +
+    `<div class="picture">${esc(c.image)}</div><h2> ${esc(c.word)} · ${esc(c.meaning)}</h2><p>${esc(c.ipa ? "/" + c.ipa + "/" : "")} ${esc(c.type)}</p>${esc(c.definition)}${usage(c, i)}` +
     ["phrase", "synonym", "antonym", "family", "note"]
       .map((k, i) =>
         c[k]
@@ -380,7 +392,7 @@ function reveal(v, r) {
         esc(r?.feedback) +
         "</p>"
       : "") +
-    info(d.cards[idx]) +
+    info(d.cards[idx], idx) +
     '<div class="wrap">' +
     audioButtons() +
     "</div><hr>Chọn mức nhớ để lên lịch ôn" +
@@ -493,7 +505,7 @@ function renderList(page = 0) {
           esc(c.meaning) +
           (c.star ? " ❤️" : "") +
           "</summary>" +
-          info(c) +
+          info(c, i) +
           "<p>Ôn tiếp · " +
           (c.state ? new Date(c.state.due).toLocaleString("vi") : "Mới") +
           '</p><div class="wrap">' +
@@ -646,7 +658,7 @@ function stats() {
 }
 function settings() {
   show(
-    `<div class="center"><h1>Cài đặt</h1>${cloud.panel()}<section><div class="wrap">${btn("🌗 Sáng / tối", "d.dark=!d.dark;save();settings()")}</div>Giới hạn từ mới trong kế hoạch<input type="number" min="1" value="${d.limit}" onchange="d.limit=Math.max(1,Math.floor(+this.value));save()">Mục tiêu lượt học mỗi ngày<input type="number" min="1" value="${d.goal}" onchange="d.goal=Math.max(1,Math.floor(+this.value));save()">Giờ nhắc khi mở ứng dụng<input type="time" value="${esc(d.time)}" onchange="d.time=this.value;save()"><hr><h2>Gemini (tùy chọn)</h2><p>Chỉ dùng khóa riêng có giới hạn, thuộc dự án chưa bật thanh toán. Khóa lưu trong tab này. Khi dùng AI, nội dung nhập sẽ gửi tới Google.</p>Model<input value="${esc(d.model || "gemini-2.5-flash")}" onchange="d.model=this.value.trim();save()">API key<input type="password" autocomplete="off" placeholder="${sessionStorage.key ? "Đã lưu trong tab" : "Chưa có khóa"}" onchange="sessionStorage.key=this.value.trim()"><hr><h2>Sao lưu và khôi phục</h2>${btn("Tải bản sao JSON", "backup()")}<p>Khôi phục từ bản sao JSON</p><input type=file accept=".json" onchange="restore(this.files[0])"></section></div>`,
+    `<div class="center"><h1>Cài đặt</h1>${cloud.panel()}<section><div class="wrap">${btn("🌗 Sáng / tối", "d.dark=!d.dark;save();settings()")}</div>Giới hạn từ mới trong kế hoạch<input type="number" min="1" value="${d.limit}" onchange="d.limit=Math.max(1,Math.floor(+this.value));save()">Mục tiêu lượt học mỗi ngày<input type="number" min="1" value="${d.goal}" onchange="d.goal=Math.max(1,Math.floor(+this.value));save()">Giờ nhắc khi mở ứng dụng<input type="time" value="${esc(d.time)}" onchange="d.time=this.value;save()"><hr><h2>Gemini (tùy chọn)</h2><p>Chỉ dùng khóa riêng có giới hạn, thuộc dự án chưa bật thanh toán. Khóa lưu trong tab này. Khi dùng AI, nội dung nhập sẽ gửi tới Google.</p>Model<input value="${esc(d.model || "gemini-2.5-flash")}" onchange="d.model=this.value.trim();save()">API key<input type="password" autocomplete="off" placeholder="${sessionStorage.key ? "Đã lưu trong tab" : "Chưa có khóa"}" onchange="sessionStorage.key=this.value.trim()"><hr><p><a href="credits.txt" target="_blank" rel="noopener">Nguồn ví dụ · Sprout và Tatoeba</a></p><h2>Sao lưu và khôi phục</h2>${btn("Tải bản sao JSON", "backup()")}<p>Khôi phục từ bản sao JSON</p><input type=file accept=".json" onchange="restore(this.files[0])"></section></div>`,
     4,
   );
 }

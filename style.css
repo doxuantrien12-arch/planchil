@@ -386,3 +386,17 @@ section h2 {
   border-radius: 14px;
   color: var(--ink);
 }
+
+.usage {
+  background: rgba(17, 183, 136, .09);
+  margin: 12px 0;
+  padding: 12px 16px;
+  border-radius: 14px;
+  line-height: 1.55;
+  text-align: left;
+}
+.usage mark {
+  background: #a6f4d7;
+  color: #094337;
+  border-radius: 4px;
+}

@@ -17,6 +17,11 @@ with sync_playwright() as p:
    row=store.get(uid)
    if req.method in ['PATCH','POST']:
     data=req.post_data_json
+    if uid=="race" and req.method=="POST":
+     assert "resolution=ignore-duplicates" in req.headers["prefer"]
+     data["progress"]["level"]="B1"
+     store[uid]=data
+     return r.fulfill(status=200,json=[],headers=headers)
     if row and data['revision']!=row['revision']+1:row=None
     else:store[uid]=row=data
    r.fulfill(status=200,json=[row] if row else [],headers=headers)
@@ -31,6 +36,12 @@ with sync_playwright() as p:
   return t
  g=device(None)
  assert g.get_by_text("Đăng nhập / Đăng ký").is_visible()
+ assert g.evaluate("oxford.length === examples.length && oxford.every((c,i)=>usage(d.cards[i],i).includes('<mark>'+examples[i][0].match(new RegExp('\\\\b'+c[1]+'\\\\b','i'))?.[0]+'</mark>'))")
+ g.evaluate("begin([0]);reveal()")
+ assert "con chó nhỏ" in g.locator(".usage").inner_text()
+ race=device("race")
+ race.wait_for_function("document.body.innerText.includes('Đã đồng bộ')")
+ assert race.evaluate('d.level==="B1"')
  a=device("student1")
  a.wait_for_function("document.body.innerText.includes('Đã đồng bộ')")
  a.evaluate('begin([1]);reveal();rate(3)')

@@ -112,6 +112,8 @@ const cloud = (() => {
       esc(status) +
       '</p><div class="wrap">' +
       btn("Đồng bộ ngay", "cloud.sync(true)") +
+      (localStorage.getItem(cache() + ".initial")
+        ? btn("Tải bản máy trước đồng bộ", "cloud.initialBackup()") : "") +
       btn("Đăng xuất", "cloud.logout()") +
       "</div></section>"
     );
@@ -183,6 +185,7 @@ const cloud = (() => {
           ${isNew ? '<label>Nhập lại mật khẩu<input id="again" required type="password" autocomplete="new-password"></label>' : ""}
           <label class="showPass"><input type="checkbox" onchange="for(const field of this.form.querySelectorAll('#pass,#again'))field.type=this.checked?'text':'password'"> Hiện mật khẩu</label>`
         }
+        ${mode === "signin" && localStorage.sprout ? '<label class="showPass"><input type="checkbox" id="copyGuest"> Sao chép dữ liệu khách nếu tài khoản chưa có tiến độ</label>' : ""}
         <p role="status" id="authStatus" aria-live="polite">${esc(notice)}</p>
         <button type="submit" class="go">${forgot ? "Gửi liên kết đặt lại" : title}</button>
         ${updating ? link("Bỏ qua và đăng xuất", "cloud.logout()") : mode === "signin" ? switchTo("Quên mật khẩu?", "forgot") + switchTo("Chưa có tài khoản? Đăng ký", "signup") : switchTo("Quay lại đăng nhập", "signin")}
@@ -204,6 +207,11 @@ const cloud = (() => {
       if (isNew && password !== form.querySelector("#again").value) {
         output.textContent = "Hai mật khẩu chưa khớp.";
         return;
+      }
+      if (mode === "signin") {
+        sessionStorage.removeItem("copyGuest");
+        if (form.querySelector("#copyGuest")?.checked)
+          sessionStorage.copyGuest = email.toLowerCase();
       }
       form.dataset.busy = "1";
       const buttons = form.querySelectorAll("button");
@@ -333,6 +341,15 @@ const cloud = (() => {
       reset(unpack(row.progress));
     }
   }
+  // PostgreSQL jsonb can reorder object keys on a round trip.
+  const canonical = (data) => JSON.stringify(data, (_, value) =>
+    value && typeof value === "object" && !Array.isArray(value)
+      ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b)))
+      : value,
+  );
+  const empty = (p) => !p.logs.length && !p.changes.length &&
+    p.goal === 10 && p.limit === 5 && (!p.level || p.level === "A1") &&
+    !p.minutes && !p.dark && !p.time && !p.model;
   async function sync(force = false) {
     if (!user || busy || blocked || !ready || (!dirty && !force)) return;
     busy = true;
@@ -352,7 +369,7 @@ const cloud = (() => {
                 .update(payload)
                 .eq("user_id", user.id)
                 .eq("revision", revision)
-            : table().insert(payload)
+            : table().upsert(payload, { onConflict: "user_id", ignoreDuplicates: true })
         )
           .select("revision")
           .maybeSingle();
@@ -360,7 +377,27 @@ const cloud = (() => {
         if (!result.data) {
           const remote = await read();
           if (!remote.data) throw Error("missing");
-          conflict(remote.data);
+          const row = remote.data;
+          const fresh = unpack(row.progress);
+          // Two tabs can both see a missing row, or retry a committed insert.
+          if (canonical(payload.progress) === canonical(row.progress)) {
+            revision = row.revision;
+            if (stamp !== version) return persist();
+          } else if (!revision && empty(row.progress)) {
+            revision = row.revision;
+            return persist();
+          } else if (!revision && stamp === version) {
+            // A different device populated this new account first.
+            if (!empty(payload.progress))
+              localStorage.setItem(cache() + ".initial", JSON.stringify(payload.progress));
+            revision = row.revision;
+            reset(fresh);
+          } else {
+            return conflict(row);
+          }
+          dirty = false;
+          localStorage.removeItem(cache());
+          label("Đã đồng bộ");
           return;
         }
         revision = result.data.revision;
@@ -469,6 +506,8 @@ const cloud = (() => {
         sessionStorage.removeItem("key");
         sessionStorage.sproutIdentity = user.id;
       }
+      const copyGuest = sessionStorage.copyGuest && sessionStorage.copyGuest === user.email?.toLowerCase();
+      sessionStorage.removeItem("copyGuest");
       const cached = JSON.parse(localStorage.getItem(cache()) || "null");
       if (cached) {
         revision = cached.revision;
@@ -487,14 +526,7 @@ const cloud = (() => {
         ready = true;
       } else {
         const existing = localStorage.sprout;
-        const copy =
-          existing &&
-          confirm(
-            "Tài khoản " +
-              user.email +
-              " chưa có tiến độ. Sao chép dữ liệu khách trên máy này vào tài khoản? Chọn Hủy để bắt đầu mới. Bản khách vẫn còn trên máy.",
-          );
-        reset(copy ? JSON.parse(existing) : defaults());
+        reset(copyGuest && existing ? JSON.parse(existing) : defaults());
         ready = true;
         persist();
         await sync();
@@ -523,6 +555,7 @@ const cloud = (() => {
     sync,
     choose,
     shown,
+    initialBackup: () => backup(unpack(JSON.parse(localStorage.getItem(cache() + ".initial")))),
     download: () => backup(unpack(pendingRemote.progress)),
     canSave: () => ready && !blocked,
     badge: () =>
